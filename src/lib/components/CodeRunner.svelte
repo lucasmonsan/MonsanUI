@@ -37,6 +37,7 @@
 
 	export interface CodeRunnerProps {
 		code?: string;
+		historyKey?: string;
 		previewCode?: string;
 		language?: 'portugol' | 'javascript' | 'html' | 'css';
 		disabled?: boolean;
@@ -62,6 +63,7 @@ inicio
 
 fimalgoritmo`
 		),
+		historyKey,
 		previewCode,
 		language = 'portugol',
 		disabled = false,
@@ -1102,6 +1104,7 @@ fimalgoritmo`
 					{/if}
 					<CodeEditor
 						bind:code
+						{historyKey}
 						{language}
 						{activeLine}
 						followActiveLine={isRunning && isStepMode}

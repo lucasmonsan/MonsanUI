@@ -8,6 +8,7 @@ var
 inicio
 
 fimalgoritmo`),
+		historyKey,
 		disabled = false,
 		onOutputsChange,
 		onSuccess,
@@ -25,6 +26,7 @@ fimalgoritmo`),
 
 <CodeRunner
 	bind:code
+	{historyKey}
 	language="portugol"
 	{disabled}
 	{onOutputsChange}

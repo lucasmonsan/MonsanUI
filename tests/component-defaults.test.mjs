@@ -597,4 +597,15 @@ assert(
 	'Deck must support muted prop for dormant / completed decks.'
 );
 
+assert(
+	codeEditor.includes('historyKey?: string') &&
+		codeEditor.includes('restoreOrCreateCodeEditorState') &&
+		codeEditor.includes('saveCodeEditorSnapshot') &&
+		codeRunner.includes('historyKey?: string') &&
+		codeRunner.includes('{historyKey}') &&
+		portugolEditor.includes('{historyKey}') &&
+		portugolRunner.includes('{historyKey}'),
+	'CodeEditor, CodeRunner, PortugolEditor and PortugolRunner must support and forward optional historyKey.'
+);
+
 console.log('Component default tests passed.');
