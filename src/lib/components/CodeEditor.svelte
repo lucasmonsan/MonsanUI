@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import {
 		EditorView,
@@ -20,6 +20,7 @@
 		RangeSet,
 		RangeSetBuilder,
 		Compartment,
+		type Extension,
 		type Transaction,
 		EditorSelection
 	} from '@codemirror/state';
@@ -50,9 +51,14 @@
 		getPortugolStructureGuides,
 		PORTUGOL_EDITOR_CARET_COLOR
 	} from '../utils/portugol/editor.js';
+	import {
+		restoreOrCreateCodeEditorState,
+		saveCodeEditorSnapshot
+	} from '../utils/codeEditorHistory.js';
 
 	export interface CodeEditorProps {
 		code: string;
+		historyKey?: string;
 		language?: 'portugol' | 'javascript' | 'html' | 'css';
 		activeLine?: number;
 		followActiveLine?: boolean;
@@ -69,6 +75,7 @@
 
 	let {
 		code = $bindable(''),
+		historyKey,
 		language = 'portugol',
 		activeLine = 0,
 		followActiveLine = false,
@@ -86,6 +93,8 @@
 	let editorContainer = $state<HTMLDivElement | null>(null);
 	let view = $state<EditorView | null>(null);
 	let structureGuideFrame: number | null = null;
+	let scrollRestoreFrame: number | null = null;
+	let activeHistoryKey: string | undefined = undefined;
 	let structureGuidePaths = $state<Array<{ key: string; d: string }>>([]);
 	let structureGuideOverlaySize = $state({ width: 0, height: 0 });
 
@@ -838,151 +847,192 @@
 		}
 	}
 
+	function saveCurrentEditorHistory(targetView: EditorView, key: string | undefined) {
+		saveCodeEditorSnapshot(key, targetView.state, {
+			scrollTop: targetView.scrollDOM.scrollTop,
+			scrollLeft: targetView.scrollDOM.scrollLeft
+		});
+	}
+
+	function restoreScrollPosition(
+		targetView: EditorView,
+		targetHistoryKey: string | undefined,
+		scrollTop: number,
+		scrollLeft: number
+	) {
+		if (scrollRestoreFrame !== null && typeof window !== 'undefined') {
+			window.cancelAnimationFrame(scrollRestoreFrame);
+			scrollRestoreFrame = null;
+		}
+		if (typeof window === 'undefined' || (scrollTop === 0 && scrollLeft === 0)) {
+			return;
+		}
+		scrollRestoreFrame = window.requestAnimationFrame(() => {
+			scrollRestoreFrame = null;
+			if (view !== targetView || activeHistoryKey !== targetHistoryKey) {
+				return;
+			}
+			targetView.scrollDOM.scrollTop = scrollTop;
+			targetView.scrollDOM.scrollLeft = scrollLeft;
+		});
+	}
+
+	function createEditorExtensions(): Extension[] {
+		return [
+			codeEditorTheme,
+			syntaxHighlighting(codeHighlightStyle),
+			languageCompartment.of(getLanguageExtension(language)),
+			codeFolding({ placeholderDOM: createHiddenFoldPlaceholder }),
+			placeholderCompartment.of(cmPlaceholder(getEffectivePlaceholder())),
+			lineNumbersCompartment.of(getGutterExtensions()),
+			highlightActiveLine(),
+			lineMarkersField,
+			lineHighlightField,
+			history(),
+			keymap.of([
+				{
+					key: 'Mod-s',
+					run() {
+						if (onsave) {
+							onsave(true);
+							return true;
+						}
+						return false;
+					}
+				},
+				{
+					key: 'Enter',
+					run: insertIndentedNewline
+				},
+				{
+					key: '"',
+					run: (editorView) => {
+						if (!autoCloseQuotes) return false;
+						return insertEditorPair(editorView, '"');
+					}
+				},
+				{
+					key: "'",
+					run: (editorView) => {
+						if (!autoCloseQuotes) return false;
+						return insertEditorPair(editorView, "'");
+					}
+				},
+				{
+					key: '`',
+					run: (editorView) => {
+						if (!autoCloseQuotes || language !== 'javascript') return false;
+						return insertEditorPair(editorView, '`');
+					}
+				},
+				{
+					key: '(',
+					run: (editorView) => {
+						if (!autoCloseBrackets) return false;
+						return insertEditorPair(editorView, '(', ')', false);
+					}
+				},
+				{
+					key: ')',
+					run: (editorView) => handleClosingChar(editorView, ')')
+				},
+				{
+					key: '{',
+					run: (editorView) => {
+						if (!autoCloseBrackets) return false;
+						return insertEditorPair(editorView, '{', '}', false);
+					}
+				},
+				{
+					key: '}',
+					run: (editorView) => handleClosingChar(editorView, '}')
+				},
+				{
+					key: '[',
+					run: (editorView) => {
+						if (!autoCloseBrackets) return false;
+						return insertEditorPair(editorView, '[', ']', false);
+					}
+				},
+				{
+					key: ']',
+					run: (editorView) => handleClosingChar(editorView, ']')
+				},
+				{
+					key: 'Mod-d',
+					run(editorView) {
+						const changes = [];
+						for (const range of editorView.state.selection.ranges) {
+							const line = editorView.state.doc.lineAt(range.head);
+							changes.push({
+								from: line.to,
+								insert: '\n' + line.text
+							});
+						}
+						editorView.dispatch({
+							changes,
+							scrollIntoView: true
+						});
+						return true;
+					}
+				},
+				...defaultKeymap,
+				...historyKeymap,
+				...foldKeymap,
+				indentWithTab
+			]),
+			indentUnit.of('\t'),
+			EditorView.editorAttributes.of({
+				class: 'notranslate',
+				translate: 'no',
+				spellcheck: 'false',
+				autocorrect: 'off',
+				autocapitalize: 'off'
+			}),
+			EditorView.contentAttributes.of({
+				class: 'notranslate',
+				translate: 'no',
+				spellcheck: 'false',
+				autocorrect: 'off',
+				autocapitalize: 'off'
+			}),
+			lineWrappingCompartment.of(lineWrapping ? EditorView.lineWrapping : []),
+			EditorView.updateListener.of((update: ViewUpdate) => {
+				if (update.docChanged) {
+					code = update.state.doc.toString();
+				}
+				if (activeHistoryKey && (update.docChanged || update.selectionSet)) {
+					saveCurrentEditorHistory(update.view, activeHistoryKey);
+				}
+				if (update.docChanged || update.viewportChanged || update.geometryChanged) {
+					queueStructureGuideRender();
+				}
+			}),
+			readOnlyCompartment.of(EditorState.readOnly.of(disabled))
+		];
+	}
+
 	onMount(() => {
 		if (editorContainer) {
-			const state = EditorState.create({
-				doc: code,
-				extensions: [
-					codeEditorTheme,
-					syntaxHighlighting(codeHighlightStyle),
-					languageCompartment.of(getLanguageExtension(language)),
-					codeFolding({ placeholderDOM: createHiddenFoldPlaceholder }),
-					placeholderCompartment.of(cmPlaceholder(getEffectivePlaceholder())),
-					lineNumbersCompartment.of(getGutterExtensions()),
-					highlightActiveLine(),
-					lineMarkersField,
-					lineHighlightField,
-					history(),
-					keymap.of([
-						{
-							key: 'Mod-s',
-							run() {
-								if (onsave) {
-									onsave(true);
-									return true;
-								}
-								return false;
-							}
-						},
-						{
-							key: 'Enter',
-							run: insertIndentedNewline
-						},
-						{
-							key: '"',
-							run: (editorView) => {
-								if (!autoCloseQuotes) return false;
-								return insertEditorPair(editorView, '"');
-							}
-						},
-						{
-							key: "'",
-							run: (editorView) => {
-								if (!autoCloseQuotes) return false;
-								return insertEditorPair(editorView, "'");
-							}
-						},
-						{
-							key: '`',
-							run: (editorView) => {
-								if (!autoCloseQuotes || language !== 'javascript') return false;
-								return insertEditorPair(editorView, '`');
-							}
-						},
-						{
-							key: '(',
-							run: (editorView) => {
-								if (!autoCloseBrackets) return false;
-								return insertEditorPair(editorView, '(', ')', false);
-							}
-						},
-						{
-							key: ')',
-							run: (editorView) => handleClosingChar(editorView, ')')
-						},
-						{
-							key: '{',
-							run: (editorView) => {
-								if (!autoCloseBrackets) return false;
-								return insertEditorPair(editorView, '{', '}', false);
-							}
-						},
-						{
-							key: '}',
-							run: (editorView) => handleClosingChar(editorView, '}')
-						},
-						{
-							key: '[',
-							run: (editorView) => {
-								if (!autoCloseBrackets) return false;
-								return insertEditorPair(editorView, '[', ']', false);
-							}
-						},
-						{
-							key: ']',
-							run: (editorView) => handleClosingChar(editorView, ']')
-						},
-						{
-							key: 'Mod-d',
-							run(editorView) {
-								const changes = [];
-								for (const range of editorView.state.selection.ranges) {
-									const line = editorView.state.doc.lineAt(range.head);
-									changes.push({
-										from: line.to,
-										insert: '\n' + line.text
-									});
-								}
-								editorView.dispatch({
-									changes,
-									scrollIntoView: true
-								});
-								return true;
-							}
-						},
-						...defaultKeymap,
-						...historyKeymap,
-						...foldKeymap,
-						indentWithTab
-					]),
-					indentUnit.of('\t'),
-					EditorView.editorAttributes.of({
-						class: 'notranslate',
-						translate: 'no',
-						spellcheck: 'false',
-						autocorrect: 'off',
-						autocapitalize: 'off'
-					}),
-					EditorView.contentAttributes.of({
-						class: 'notranslate',
-						translate: 'no',
-						spellcheck: 'false',
-						autocorrect: 'off',
-						autocapitalize: 'off'
-					}),
-					lineWrappingCompartment.of(lineWrapping ? EditorView.lineWrapping : []),
-					EditorView.updateListener.of((update: ViewUpdate) => {
-						if (update.docChanged) {
-							code = update.state.doc.toString();
-						}
-						if (update.docChanged || update.viewportChanged || update.geometryChanged) {
-							queueStructureGuideRender();
-						}
-					}),
-					readOnlyCompartment.of(EditorState.readOnly.of(disabled))
-				]
+			activeHistoryKey = historyKey;
+			const restored = restoreOrCreateCodeEditorState({
+				code,
+				extensions: createEditorExtensions(),
+				historyKey
 			});
 
-			view = new EditorView({
-				state,
+			const mountedView = new EditorView({
+				state: restored.state,
 				parent: editorContainer
 			});
+			view = mountedView;
 
-			view.dispatch({
+			mountedView.dispatch({
 				effects: highlightEffect.of({ activeLine, errorLine })
 			});
-			view.scrollDOM.addEventListener('scroll', queueStructureGuideRender);
+			mountedView.scrollDOM.addEventListener('scroll', queueStructureGuideRender);
 			window.addEventListener('resize', queueStructureGuideRender);
+			restoreScrollPosition(mountedView, activeHistoryKey, restored.scrollTop, restored.scrollLeft);
 			queueStructureGuideRender();
 		}
 	});
@@ -991,19 +1041,49 @@
 		if (structureGuideFrame !== null) {
 			window.cancelAnimationFrame(structureGuideFrame);
 		}
-		view?.scrollDOM.removeEventListener('scroll', queueStructureGuideRender);
-		if (typeof window !== 'undefined') {
-			window.removeEventListener('resize', queueStructureGuideRender);
+		if (scrollRestoreFrame !== null && typeof window !== 'undefined') {
+			window.cancelAnimationFrame(scrollRestoreFrame);
 		}
 		if (view) {
+			saveCurrentEditorHistory(view, activeHistoryKey);
+			view.scrollDOM.removeEventListener('scroll', queueStructureGuideRender);
 			view.destroy();
+		}
+		if (typeof window !== 'undefined') {
+			window.removeEventListener('resize', queueStructureGuideRender);
 		}
 	});
 
 	$effect(() => {
-		if (view && code !== view.state.doc.toString()) {
-			view.dispatch({
-				changes: { from: 0, to: view.state.doc.length, insert: code }
+		const currentView = view;
+		const nextHistoryKey = historyKey;
+		const nextCode = code;
+		if (!currentView) return;
+
+		if (nextHistoryKey !== activeHistoryKey) {
+			saveCurrentEditorHistory(currentView, activeHistoryKey);
+			activeHistoryKey = nextHistoryKey;
+
+			const restored = restoreOrCreateCodeEditorState({
+				code: nextCode,
+				extensions: untrack(() => createEditorExtensions()),
+				historyKey: nextHistoryKey
+			});
+
+			currentView.setState(restored.state);
+			const lines = untrack(() => ({ activeLine, errorLine }));
+			currentView.dispatch({
+				effects: highlightEffect.of(lines)
+			});
+			restoreScrollPosition(currentView, nextHistoryKey, restored.scrollTop, restored.scrollLeft);
+			queueStructureGuideRender();
+			saveCurrentEditorHistory(currentView, nextHistoryKey);
+			return;
+		}
+
+		if (nextCode !== currentView.state.doc.toString()) {
+			currentView.dispatch({
+				changes: { from: 0, to: currentView.state.doc.length, insert: nextCode }
 			});
 		}
 	});

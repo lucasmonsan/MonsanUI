@@ -3,6 +3,7 @@
 
 	let {
 		code = $bindable(''),
+		historyKey,
 		activeLine = 0,
 		followActiveLine = false,
 		errorLine = 0,
@@ -19,6 +20,7 @@
 
 <CodeEditor
 	bind:code
+	{historyKey}
 	language="portugol"
 	{activeLine}
 	{followActiveLine}
