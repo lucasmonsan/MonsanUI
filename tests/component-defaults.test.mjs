@@ -264,7 +264,7 @@ assert(
 
 assert(
 	codeRunner.includes('previewCode?: string') &&
-		codeRunner.includes('htmlPreviewCode = buildHtmlPreview(previewCode ?? code)') &&
+		codeRunner.includes('htmlPreviewCode = buildHtmlPreview(previewCode ?? code, nonce)') &&
 		portugolRunner.includes('{previewCode}'),
 	'CodeRunner and PortugolRunner must support virtual HTML preview via previewCode prop.'
 );

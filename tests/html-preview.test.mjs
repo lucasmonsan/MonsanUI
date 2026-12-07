@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { buildHtmlPreview } from '../dist/utils/htmlPreview.js';
 
 function extractBridgeScript(html) {
-	const match = html.match(/<script>([\s\S]*?)<\/script>/);
+	const match = html.match(/<script(?:\s+nonce="[^"]*")?>([\s\S]*?)<\/script>/);
 	assert.ok(match, 'Expected injected bridge <script> in buildHtmlPreview output.');
 	return match[1];
 }
@@ -98,6 +98,22 @@ test('buildHtmlPreview injects bridge script into head, html or prepends as fall
 
 	const fragment = buildHtmlPreview('<p>fragmento</p>');
 	assert.ok(fragment.startsWith('<script>'));
+});
+
+test('buildHtmlPreview applies sanitized nonce attribute only when valid', () => {
+	const withNonce = buildHtmlPreview('<html><head></head><body></body></html>', 'abc123+/=_-XYZ');
+	assert.ok(withNonce.includes('<head><script nonce="abc123+/=_-XYZ">'));
+	extractBridgeScript(withNonce);
+
+	const withTrimmedNonce = buildHtmlPreview('<p>oi</p>', '  validNonce99  ');
+	assert.ok(withTrimmedNonce.startsWith('<script nonce="validNonce99">'));
+
+	const withEmptyNonce = buildHtmlPreview('<p>oi</p>', '   ');
+	assert.ok(withEmptyNonce.startsWith('<script>'));
+
+	const withMaliciousNonce = buildHtmlPreview('<p>oi</p>', 'bad"><script>alert(1)</script>');
+	assert.ok(withMaliciousNonce.startsWith('<script>'));
+	assert.equal(withMaliciousNonce.includes('nonce='), false);
 });
 
 test('scrolls to top on href="#" click and prevents default navigation', () => {

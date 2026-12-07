@@ -507,7 +507,11 @@ fimalgoritmo`
 		}
 		outputs = [];
 		onOutputsChange?.(outputs);
-		htmlPreviewCode = buildHtmlPreview(previewCode ?? code);
+		const nonce =
+			typeof document !== 'undefined'
+				? (document.querySelector('script[nonce]') as HTMLScriptElement | null)?.nonce
+				: undefined;
+		htmlPreviewCode = buildHtmlPreview(previewCode ?? code, nonce);
 	}
 
 	$effect(() => {

@@ -1,10 +1,18 @@
+function sanitizeScriptNonce(nonce?: string): string {
+	if (typeof nonce !== 'string') return '';
+	const trimmed = nonce.trim();
+	return /^[A-Za-z0-9+/=_-]+$/.test(trimmed) ? trimmed : '';
+}
+
 /**
  * Builds an HTML document string for the CodeRunner srcdoc preview iframe,
  * injecting console forwarding and safe internal anchor navigation.
  */
-export function buildHtmlPreview(src: string): string {
+export function buildHtmlPreview(src: string, nonce?: string): string {
+	const safeNonce = sanitizeScriptNonce(nonce);
+	const scriptOpenTag = safeNonce ? `<script nonce="${safeNonce}">` : '<script>';
 	const consoleBridge =
-		`<script>
+		`${scriptOpenTag}
 (function() {
 	function formatArg(arg) {
 		if (arg === null) return 'null';
