@@ -608,4 +608,13 @@ assert(
 	'CodeEditor, CodeRunner, PortugolEditor and PortugolRunner must support and forward optional historyKey.'
 );
 
+assert(
+	codeRunner.includes("language === 'html' || (language === 'css' && previewCode !== undefined)") &&
+		codeRunner.includes('resultsVisible && (isRunning || hasRun || hasHtmlPreview)') &&
+		codeRunner.includes("language === 'javascript' || hasHtmlPreview") &&
+		codeRunner.includes("{#if language !== 'css' || hasHtmlPreview}") &&
+		codeRunner.includes('if (hasHtmlPreview)'),
+	'CodeRunner must enable HTML preview and Run action when language is css and previewCode is provided.'
+);
+
 console.log('Component default tests passed.');

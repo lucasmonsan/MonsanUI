@@ -34,6 +34,7 @@
 		checkIndentation
 	} from '../utils/portugol/interpreter.js';
 	import { JavaScriptRunnerSession } from '../utils/javascript/runner.js';
+	import { buildHtmlPreview } from '../utils/htmlPreview.js';
 
 	export interface CodeRunnerProps {
 		code?: string;
@@ -354,18 +355,16 @@ fimalgoritmo`
 
 		isLoaded = true;
 		function handleKeyDown(e: KeyboardEvent) {
-			if (language !== 'css') {
-				if (e.key === 'F8') {
-					e.preventDefault();
-					handleStep();
-					return;
-				}
-				if (e.key === 'F9') {
-					e.preventDefault();
-					if (isRunning) handleStop();
-					else startExecution(false);
-					return;
-				}
+			if (language !== 'css' && e.key === 'F8') {
+				e.preventDefault();
+				handleStep();
+				return;
+			}
+			if ((language !== 'css' || hasHtmlPreview) && e.key === 'F9') {
+				e.preventDefault();
+				if (isRunning) handleStop();
+				else startExecution(false);
+				return;
 			}
 
 			const isCtrlOrCmd = e.ctrlKey || e.metaKey;
@@ -486,12 +485,13 @@ fimalgoritmo`
 	let stopRequested = false;
 	let scheduledRun: ReturnType<typeof setTimeout> | null = null;
 	const executionChunkSize = 500;
-	let resultsPanelVisible = $derived(
-		resultsVisible && (isRunning || hasRun || language === 'html')
+	let hasHtmlPreview = $derived(
+		language === 'html' || (language === 'css' && previewCode !== undefined)
 	);
+	let resultsPanelVisible = $derived(resultsVisible && (isRunning || hasRun || hasHtmlPreview));
 	let sidebarHidden = $derived(!resultsPanelVisible || isFocusMode);
 	let sidebarRows = $derived(
-		language === 'javascript' || language === 'html'
+		language === 'javascript' || hasHtmlPreview
 			? '100% 0px 0px'
 			: `${consoleHeightPercent}% 12px calc(${100 - consoleHeightPercent}% - 12px)`
 	);
@@ -499,49 +499,6 @@ fimalgoritmo`
 	let htmlPreviewCode = $state('');
 	let htmlActiveTab = $state<'preview' | 'console'>('preview');
 	let lastRenderedFileName = '';
-
-	function buildHtmlPreview(src: string): string {
-		const consoleBridge =
-			`<script>
-(function() {
-	function formatArg(arg) {
-		if (arg === null) return 'null';
-		if (arg === undefined) return 'undefined';
-		if (typeof arg === 'object') {
-			try { return JSON.stringify(arg); } catch (_) { return String(arg); }
-		}
-		return String(arg);
-	}
-	function send(type, args) {
-		try {
-			window.parent.postMessage({
-				type: 'crocode_html_' + type,
-				text: Array.from(args).map(formatArg).join(' ')
-			}, '*');
-		} catch (_) {}
-	}
-	var origLog = console.log;
-	var origInfo = console.info;
-	var origWarn = console.warn;
-	var origError = console.error;
-	console.log = function() { origLog.apply(console, arguments); send('output', arguments); };
-	console.info = function() { origInfo.apply(console, arguments); send('output', arguments); };
-	console.warn = function() { origWarn.apply(console, arguments); send('warn', arguments); };
-	console.error = function() { origError.apply(console, arguments); send('error', arguments); };
-	window.addEventListener('error', function(e) {
-		send('error', ['Erro: ' + (e.message || 'Desconhecido') + (e.lineno ? ' (linha ' + e.lineno + ')' : '')]);
-	});
-})();
-<` + `/script>`;
-
-		if (/<head[^>]*>/i.test(src)) {
-			return src.replace(/(<head[^>]*>)/i, `$1${consoleBridge}`);
-		}
-		if (/<html[^>]*>/i.test(src)) {
-			return src.replace(/(<html[^>]*>)/i, `$1${consoleBridge}`);
-		}
-		return consoleBridge + src;
-	}
 
 	function renderHtmlPreview(openResults = true) {
 		hasRun = true;
@@ -580,7 +537,7 @@ fimalgoritmo`
 	let htmlDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	$effect(() => {
-		if (language === 'html') {
+		if (hasHtmlPreview) {
 			const targetCode = previewCode !== undefined ? previewCode : code;
 			if (fileName !== lastRenderedFileName) {
 				lastRenderedFileName = fileName || '';
@@ -594,6 +551,9 @@ fimalgoritmo`
 		} else {
 			lastRenderedFileName = '';
 			htmlPreviewCode = '';
+			if (language === 'css') {
+				hasRun = false;
+			}
 		}
 		return () => {
 			if (htmlDebounceTimer) clearTimeout(htmlDebounceTimer);
@@ -702,7 +662,7 @@ fimalgoritmo`
 		isStepMode = step;
 		stopRequested = false;
 
-		if (language === 'html') {
+		if (hasHtmlPreview) {
 			isRunning = false;
 			isPaused = false;
 			renderHtmlPreview(true);
@@ -936,7 +896,7 @@ fimalgoritmo`
 	function handleReset() {
 		hasRun = false;
 		pendingPromptResolver = null;
-		if (language === 'html') {
+		if (hasHtmlPreview) {
 			htmlActiveTab = 'preview';
 			renderHtmlPreview(true);
 		}
@@ -1129,7 +1089,7 @@ fimalgoritmo`
 
 					<!-- Controles de Ação Flutuantes (Apenas Ícones) -->
 					<div class="runner-floating-controls">
-						{#if language !== 'css'}
+						{#if language !== 'css' || hasHtmlPreview}
 							<Button
 								variant={isRunning ? 'error' : 'primary'}
 								size="sm"
@@ -1253,7 +1213,7 @@ fimalgoritmo`
 								</Inline>
 							</MenuItem>
 
-							{#if language === 'html'}
+							{#if hasHtmlPreview}
 								<MenuItem
 									checked={htmlLivePreview}
 									onclick={() => (htmlLivePreview = !htmlLivePreview)}
@@ -1357,7 +1317,7 @@ fimalgoritmo`
 						<div class="terminal-card" style="grid-row: 1;">
 							{#if isFocusMode}
 								<div class="focus-panel-header">
-									{#if language === 'html'}
+									{#if hasHtmlPreview}
 										<div class="html-tab-group">
 											<button
 												type="button"
@@ -1397,7 +1357,7 @@ fimalgoritmo`
 										{i18n.t('portugolRunner.hideResults')}
 									</button>
 								</div>
-								{#if language === 'html' && htmlActiveTab === 'preview'}
+								{#if hasHtmlPreview && htmlActiveTab === 'preview'}
 									{@render previewContent()}
 								{:else}
 									{@render consoleContent()}
@@ -1405,7 +1365,7 @@ fimalgoritmo`
 							{:else}
 								<Panel padding="none" maxWidth="none" fullHeight={true} shadow={false}>
 									<div class="panel-header">
-										{#if language === 'html'}
+										{#if hasHtmlPreview}
 											<div class="html-tab-group">
 												<button
 													type="button"
@@ -1445,7 +1405,7 @@ fimalgoritmo`
 											{i18n.t('portugolRunner.hideResults')}
 										</button>
 									</div>
-									{#if language === 'html' && htmlActiveTab === 'preview'}
+									{#if hasHtmlPreview && htmlActiveTab === 'preview'}
 										{@render previewContent()}
 									{:else}
 										{@render consoleContent()}
