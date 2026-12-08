@@ -142,6 +142,8 @@ export { default as ChevronDownIcon } from './components/icons/ChevronDown.svelt
 export { default as ChevronLeftIcon } from './components/icons/ChevronLeft.svelte';
 export { default as ChevronRightIcon } from './components/icons/ChevronRight.svelte';
 export { default as ChevronUpIcon } from './components/icons/ChevronUp.svelte';
+export { default as ArrowLeftIcon } from './components/icons/ArrowLeft.svelte';
+export { default as ArrowRightIcon } from './components/icons/ArrowRight.svelte';
 export { default as CircleAlertIcon } from './components/icons/CircleAlert.svelte';
 export { default as CopyIcon } from './components/icons/Copy.svelte';
 export { default as EyeIcon } from './components/icons/Eye.svelte';

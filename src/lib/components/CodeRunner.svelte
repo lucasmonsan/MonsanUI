@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import CodeEditor from './CodeEditor.svelte';
 	import Button from './Button.svelte';
+	import IconButton from './IconButton.svelte';
 	import Panel from './Panel.svelte';
 	import Stack from './Stack.svelte';
 	import Inline from './Inline.svelte';
@@ -22,6 +23,8 @@
 	import DesktopIcon from './icons/Desktop.svelte';
 	import DeviceMobileIcon from './icons/DeviceMobile.svelte';
 	import GripVerticalIcon from './icons/GripVertical.svelte';
+	import ArrowLeftIcon from './icons/ArrowLeft.svelte';
+	import ArrowRightIcon from './icons/ArrowRight.svelte';
 	import Range from './Range.svelte';
 	import QuickActions from './QuickActions.svelte';
 	import MenuItem from './MenuItem.svelte';
@@ -49,6 +52,10 @@
 		language?: 'portugol' | 'javascript' | 'html' | 'css';
 		disabled?: boolean;
 		externalResults?: boolean;
+		/** Target container for left-side floating results portal. Must use non-static positioning (e.g. position: relative). */
+		resultsPortalTarget?: HTMLElement | null;
+		resultsSide?: 'left' | 'right';
+		onToggleResultsSide?: () => void;
 		onOutputsChange?: (outputs: string[]) => void;
 		onPreviewChange?: (preview: CodeRunnerPreviewState) => void;
 		onSuccess?: () => void;
@@ -77,6 +84,9 @@ fimalgoritmo`
 		language = 'portugol',
 		disabled = false,
 		externalResults = false,
+		resultsPortalTarget = null,
+		resultsSide = 'right',
+		onToggleResultsSide,
 		onOutputsChange,
 		onPreviewChange,
 		onSuccess,
@@ -499,12 +509,49 @@ fimalgoritmo`
 		language === 'html' || (language === 'css' && previewCode !== undefined)
 	);
 	let resultsPanelVisible = $derived(resultsVisible && (isRunning || hasRun || hasHtmlPreview));
-	let sidebarHidden = $derived(!resultsPanelVisible || isFocusMode || externalResults);
+	let isPortalLeft = $derived(
+		resultsSide === 'left' && Boolean(resultsPortalTarget) && resultsPanelVisible
+	);
+	let sidebarHidden = $derived(
+		!resultsPanelVisible || isFocusMode || externalResults || isPortalLeft
+	);
 	let sidebarRows = $derived(
 		language === 'javascript' || hasHtmlPreview
 			? '100% 0px 0px'
 			: `${consoleHeightPercent}% 12px calc(${100 - consoleHeightPercent}% - 12px)`
 	);
+
+	function portalTargetAction(node: HTMLElement, target: HTMLElement | null | undefined) {
+		let marker: Comment | null = null;
+
+		function move(nextTarget: HTMLElement | null | undefined) {
+			if (nextTarget) {
+				if (!marker) {
+					marker = document.createComment('coderunner-results-portal');
+					node.parentNode?.insertBefore(marker, node);
+				}
+				if (node.parentNode !== nextTarget) {
+					nextTarget.appendChild(node);
+				}
+			} else if (marker && marker.parentNode && node.parentNode !== marker.parentNode) {
+				marker.parentNode.insertBefore(node, marker);
+			}
+		}
+
+		move(target);
+		return {
+			update(nextTarget: HTMLElement | null | undefined) {
+				move(nextTarget);
+			},
+			destroy() {
+				if (marker && marker.parentNode && node.parentNode !== marker.parentNode) {
+					marker.parentNode.insertBefore(node, marker);
+				}
+				marker?.remove();
+				marker = null;
+			}
+		};
+	}
 
 	let htmlPreviewCode = $state('');
 	let htmlActiveTab = $state<'preview' | 'console'>('preview');
@@ -1012,6 +1059,66 @@ fimalgoritmo`
 	</div>
 {/snippet}
 
+{#snippet resultsHeader()}
+	{#if hasHtmlPreview}
+		<div class="html-tab-group">
+			<button
+				type="button"
+				class="html-tab-btn"
+				class:active={htmlActiveTab === 'preview'}
+				onclick={() => (htmlActiveTab = 'preview')}
+			>
+				Visualização
+			</button>
+			<button
+				type="button"
+				class="html-tab-btn"
+				class:active={htmlActiveTab === 'console'}
+				onclick={() => (htmlActiveTab = 'console')}
+			>
+				Console{#if outputs.length > 0}
+					({outputs.length}){/if}
+			</button>
+			<button
+				type="button"
+				class="html-tab-btn html-expand-btn"
+				class:active={isExpandedPreview}
+				title={i18n.t('portugolRunner.previewExpand')}
+				aria-label={i18n.t('portugolRunner.previewExpand')}
+				onclick={() => {
+					htmlActiveTab = 'preview';
+					isExpandedPreview = true;
+				}}
+			>
+				<CornersOutIcon size={14} />
+			</button>
+		</div>
+	{:else}
+		<span>{i18n.t('portugolRunner.consoleTitle')}</span>
+	{/if}
+	<div class="results-header-actions">
+		{#if onToggleResultsSide}
+			<IconButton
+				variant="ghost"
+				size="sm"
+				label={resultsSide === 'left'
+					? i18n.t('portugolRunner.moveResultsRight')
+					: i18n.t('portugolRunner.moveResultsLeft')}
+				onclick={onToggleResultsSide}
+			>
+				{#if resultsSide === 'left'}
+					<ArrowRightIcon size={14} />
+				{:else}
+					<ArrowLeftIcon size={14} />
+				{/if}
+			</IconButton>
+		{/if}
+		<button type="button" class="collapse-btn" onclick={toggleResults}>
+			{i18n.t('portugolRunner.hideResults')}
+		</button>
+	</div>
+{/snippet}
+
 {#snippet variablesContent()}
 	<div class="variables-box notranslate" translate="no" spellcheck="false">
 		{#if Object.keys(variables).length > 0}
@@ -1320,12 +1427,14 @@ fimalgoritmo`
 				<!-- Terminal de I/O e inspetor de variáveis -->
 				<div
 					class="sidebar-col"
-					class:hidden={!resultsPanelVisible || externalResults}
-					class:focus-floating={isFocusMode}
+					class:hidden={!resultsPanelVisible || (externalResults && !isPortalLeft)}
+					class:focus-floating={isFocusMode && !isPortalLeft}
+					class:portal-left={isPortalLeft}
 					style="grid-template-rows: {sidebarRows}"
-					style:--floating-width={isFocusMode ? `${floatingWidth}px` : undefined}
+					style:--floating-width={isFocusMode && !isPortalLeft ? `${floatingWidth}px` : undefined}
+					use:portalTargetAction={isPortalLeft ? resultsPortalTarget : null}
 				>
-					{#if isFocusMode}
+					{#if isFocusMode && !isPortalLeft}
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<div
 							class="floating-resize-handle"
@@ -1337,47 +1446,9 @@ fimalgoritmo`
 					<!-- Console/Terminal ou Prévia HTML -->
 					{#if resultsVisible}
 						<div class="terminal-card" style="grid-row: 1;">
-							{#if isFocusMode}
+							{#if isFocusMode || isPortalLeft}
 								<div class="focus-panel-header">
-									{#if hasHtmlPreview}
-										<div class="html-tab-group">
-											<button
-												type="button"
-												class="html-tab-btn"
-												class:active={htmlActiveTab === 'preview'}
-												onclick={() => (htmlActiveTab = 'preview')}
-											>
-												Visualização
-											</button>
-											<button
-												type="button"
-												class="html-tab-btn"
-												class:active={htmlActiveTab === 'console'}
-												onclick={() => (htmlActiveTab = 'console')}
-											>
-												Console{#if outputs.length > 0}
-													({outputs.length}){/if}
-											</button>
-											<button
-												type="button"
-												class="html-tab-btn html-expand-btn"
-												class:active={isExpandedPreview}
-												title={i18n.t('portugolRunner.previewExpand')}
-												aria-label={i18n.t('portugolRunner.previewExpand')}
-												onclick={() => {
-													htmlActiveTab = 'preview';
-													isExpandedPreview = true;
-												}}
-											>
-												<CornersOutIcon size={14} />
-											</button>
-										</div>
-									{:else}
-										<span>{i18n.t('portugolRunner.consoleTitle')}</span>
-									{/if}
-									<button type="button" class="collapse-btn" onclick={toggleResults}>
-										{i18n.t('portugolRunner.hideResults')}
-									</button>
+									{@render resultsHeader()}
 								</div>
 								{#if hasHtmlPreview && htmlActiveTab === 'preview'}
 									{@render previewContent()}
@@ -1387,45 +1458,7 @@ fimalgoritmo`
 							{:else}
 								<Panel padding="none" maxWidth="none" fullHeight={true} shadow={false}>
 									<div class="panel-header">
-										{#if hasHtmlPreview}
-											<div class="html-tab-group">
-												<button
-													type="button"
-													class="html-tab-btn"
-													class:active={htmlActiveTab === 'preview'}
-													onclick={() => (htmlActiveTab = 'preview')}
-												>
-													Visualização
-												</button>
-												<button
-													type="button"
-													class="html-tab-btn"
-													class:active={htmlActiveTab === 'console'}
-													onclick={() => (htmlActiveTab = 'console')}
-												>
-													Console{#if outputs.length > 0}
-														({outputs.length}){/if}
-												</button>
-												<button
-													type="button"
-													class="html-tab-btn html-expand-btn"
-													class:active={isExpandedPreview}
-													title={i18n.t('portugolRunner.previewExpand')}
-													aria-label={i18n.t('portugolRunner.previewExpand')}
-													onclick={() => {
-														htmlActiveTab = 'preview';
-														isExpandedPreview = true;
-													}}
-												>
-													<CornersOutIcon size={14} />
-												</button>
-											</div>
-										{:else}
-											<span>{i18n.t('portugolRunner.consoleTitle')}</span>
-										{/if}
-										<button type="button" class="collapse-btn" onclick={toggleResults}>
-											{i18n.t('portugolRunner.hideResults')}
-										</button>
+										{@render resultsHeader()}
 									</div>
 									{#if hasHtmlPreview && htmlActiveTab === 'preview'}
 										{@render previewContent()}
@@ -1453,7 +1486,7 @@ fimalgoritmo`
 					<!-- Inspetor de Variáveis (apenas Portugol) -->
 					{#if resultsVisible && language === 'portugol'}
 						<div class="variables-panel-wrapper" style="grid-row: 3;">
-							{#if isFocusMode}
+							{#if isFocusMode || isPortalLeft}
 								<div class="focus-panel-header">
 									<span>{i18n.t('portugolRunner.variablesTitle')}</span>
 								</div>
@@ -1593,8 +1626,16 @@ fimalgoritmo`
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-xs);
 		box-sizing: border-box;
 		flex: 0 0 auto;
+	}
+
+	.results-header-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		flex-shrink: 0;
 	}
 
 	.editor-blocked-overlay {
@@ -1639,7 +1680,9 @@ fimalgoritmo`
 	}
 
 	.sidebar-col.focus-floating .terminal-card,
-	.sidebar-col.focus-floating .variables-panel-wrapper {
+	.sidebar-col.focus-floating .variables-panel-wrapper,
+	.sidebar-col.portal-left .terminal-card,
+	.sidebar-col.portal-left .variables-panel-wrapper {
 		background: var(--bg-primary);
 		border: var(--border-width) solid var(--border-color);
 		border-radius: var(--radius-lg);
@@ -1650,7 +1693,23 @@ fimalgoritmo`
 		min-height: 80px;
 	}
 
-	.sidebar-col.focus-floating .horizontal-resize-bar {
+	.sidebar-col.portal-left {
+		position: absolute;
+		inset: var(--space-sm);
+		width: auto;
+		height: auto;
+		z-index: var(--z-floating, 50);
+		background: transparent;
+		border: none;
+		box-shadow: none;
+		overflow: visible;
+		display: grid;
+		gap: 0px;
+		pointer-events: auto;
+	}
+
+	.sidebar-col.focus-floating .horizontal-resize-bar,
+	.sidebar-col.portal-left .horizontal-resize-bar {
 		height: 6px;
 	}
 
@@ -2053,6 +2112,12 @@ fimalgoritmo`
 			gap: var(--space-sm);
 			height: auto;
 			min-height: 0;
+		}
+
+		.sidebar-col.portal-left .terminal-card,
+		.sidebar-col.portal-left .variables-panel-wrapper {
+			height: 100%;
+			flex: 1 1 auto;
 		}
 
 		.terminal-card {

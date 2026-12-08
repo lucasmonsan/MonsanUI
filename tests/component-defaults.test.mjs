@@ -625,8 +625,10 @@ const i18nSource = await readFile(
 assert(
 	codeRunner.includes('externalResults?: boolean') &&
 		codeRunner.includes('onPreviewChange?: (preview: CodeRunnerPreviewState) => void') &&
-		codeRunner.includes('!resultsPanelVisible || isFocusMode || externalResults') &&
-		codeRunner.includes('class:hidden={!resultsPanelVisible || externalResults}') &&
+		codeRunner.includes('!resultsPanelVisible || isFocusMode || externalResults || isPortalLeft') &&
+		codeRunner.includes(
+			'class:hidden={!resultsPanelVisible || (externalResults && !isPortalLeft)}'
+		) &&
 		portugolRunner.includes('{externalResults}') &&
 		portugolRunner.includes('{onPreviewChange}') &&
 		!i18nSource.includes('Ocultar resultados') &&
@@ -634,6 +636,28 @@ assert(
 		i18nSource.includes("hideResults: 'Ocultar'") &&
 		i18nSource.includes("hideResults: 'Hide'"),
 	'CodeRunner and PortugolRunner must support externalResults/onPreviewChange and use concise hideResults labels.'
+);
+
+assert(
+	codeRunner.includes('resultsPortalTarget?: HTMLElement | null') &&
+		codeRunner.includes("resultsSide?: 'left' | 'right'") &&
+		codeRunner.includes('onToggleResultsSide?: () => void') &&
+		codeRunner.includes(
+			"resultsSide === 'left' && Boolean(resultsPortalTarget) && resultsPanelVisible"
+		) &&
+		codeRunner.includes('use:portalTargetAction={isPortalLeft ? resultsPortalTarget : null}') &&
+		codeRunner.includes('<ArrowLeftIcon size={14} />') &&
+		codeRunner.includes('<ArrowRightIcon size={14} />') &&
+		portugolRunner.includes('{resultsPortalTarget}') &&
+		portugolRunner.includes('{resultsSide}') &&
+		portugolRunner.includes('{onToggleResultsSide}') &&
+		i18nSource.includes("moveResultsLeft: 'Mover resultados para a esquerda'") &&
+		i18nSource.includes("moveResultsRight: 'Mover resultados para a direita'") &&
+		i18nSource.includes("moveResultsLeft: 'Move results to the left'") &&
+		i18nSource.includes("moveResultsRight: 'Move results to the right'") &&
+		i18nSource.includes("moveResultsLeft: 'Mover resultados a la izquierda'") &&
+		i18nSource.includes("moveResultsRight: 'Mover resultados a la derecha'"),
+	'CodeRunner and PortugolRunner must support resultsPortalTarget, resultsSide, and side toggle button with ArrowLeft/ArrowRight icons and 3-language i18n.'
 );
 
 console.log('Component default tests passed.');
