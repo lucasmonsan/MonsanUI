@@ -11,6 +11,9 @@ fimalgoritmo`),
 		historyKey,
 		disabled = false,
 		externalResults = false,
+		resultsPortalTarget = null,
+		resultsSide = 'right',
+		onToggleResultsSide,
 		onOutputsChange,
 		onPreviewChange,
 		onSuccess,
@@ -32,6 +35,9 @@ fimalgoritmo`),
 	language="portugol"
 	{disabled}
 	{externalResults}
+	{resultsPortalTarget}
+	{resultsSide}
+	{onToggleResultsSide}
 	{onOutputsChange}
 	{onPreviewChange}
 	{onSuccess}
