@@ -298,8 +298,10 @@ assert(
 	codeRunner.includes('showSaveButton?: boolean') &&
 		codeRunner.includes('onsave && showSaveButton !== false') &&
 		codeRunner.includes("language !== 'css'") &&
-		codeRunner.includes("let resultsVisible = $state(language !== 'html')"),
-	'CodeRunner must support optional save button, hide execution in CSS, and default HTML preview closed.'
+		codeRunner.includes(
+			'let resultsVisible = $state(untrack(() => !isWebPreviewContext(language, previewCode)))'
+		),
+	'CodeRunner must support optional save button, hide execution in CSS, and default web preview closed.'
 );
 
 assert(
@@ -609,12 +611,16 @@ assert(
 );
 
 assert(
-	codeRunner.includes("language === 'html' || (language === 'css' && previewCode !== undefined)") &&
+	codeRunner.includes("lang === 'html' || (lang === 'css' && preview !== undefined)") &&
+		codeRunner.includes(
+			'let hasHtmlPreview = $derived(isWebPreviewContext(language, previewCode))'
+		) &&
 		codeRunner.includes('resultsVisible && (isRunning || hasRun || hasHtmlPreview)') &&
 		codeRunner.includes("language === 'javascript' || hasHtmlPreview") &&
 		codeRunner.includes("{#if language !== 'css' || hasHtmlPreview}") &&
-		codeRunner.includes('if (hasHtmlPreview)'),
-	'CodeRunner must enable HTML preview and Run action when language is css and previewCode is provided.'
+		codeRunner.includes('if (hasHtmlPreview)') &&
+		codeRunner.includes('prevHasHtmlPreview !== hasHtmlPreview'),
+	'CodeRunner must enable HTML preview and Run action when language is css and previewCode is provided, keeping initial preview closed across web context transitions.'
 );
 
 const i18nSource = await readFile(

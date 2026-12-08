@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, onMount, onDestroy } from 'svelte';
+	import { tick, onMount, onDestroy, untrack } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import CodeEditor from './CodeEditor.svelte';
 	import Button from './Button.svelte';
@@ -425,7 +425,14 @@ fimalgoritmo`
 	let currentInputValue = $state('');
 	let terminalInputElement = $state<HTMLInputElement | null>(null);
 
-	let resultsVisible = $state(language !== 'html');
+	function isWebPreviewContext(
+		lang: CodeRunnerProps['language'],
+		preview: string | undefined
+	): boolean {
+		return lang === 'html' || (lang === 'css' && preview !== undefined);
+	}
+
+	let resultsVisible = $state(untrack(() => !isWebPreviewContext(language, previewCode)));
 	let showLineNumbers = $state(true);
 
 	let editorWidthPercent = $state(60);
@@ -505,9 +512,7 @@ fimalgoritmo`
 	let stopRequested = false;
 	let scheduledRun: ReturnType<typeof setTimeout> | null = null;
 	const executionChunkSize = 500;
-	let hasHtmlPreview = $derived(
-		language === 'html' || (language === 'css' && previewCode !== undefined)
-	);
+	let hasHtmlPreview = $derived(isWebPreviewContext(language, previewCode));
 	let resultsPanelVisible = $derived(resultsVisible && (isRunning || hasRun || hasHtmlPreview));
 	let isPortalLeft = $derived(
 		resultsSide === 'left' && Boolean(resultsPortalTarget) && resultsPanelVisible
@@ -629,14 +634,17 @@ fimalgoritmo`
 		};
 	});
 
-	let prevLanguage = $state<string | undefined>(undefined);
+	let prevHasHtmlPreview = $state<boolean | undefined>(undefined);
 	$effect(() => {
-		if (prevLanguage !== undefined && prevLanguage !== language) {
-			if (language === 'html') {
+		if (prevHasHtmlPreview !== undefined && prevHasHtmlPreview !== hasHtmlPreview) {
+			if (hasHtmlPreview) {
+				resultsVisible = false;
+			} else {
+				hasRun = false;
 				resultsVisible = false;
 			}
 		}
-		prevLanguage = language;
+		prevHasHtmlPreview = hasHtmlPreview;
 	});
 
 	$effect(() => {
