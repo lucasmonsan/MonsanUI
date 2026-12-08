@@ -617,4 +617,23 @@ assert(
 	'CodeRunner must enable HTML preview and Run action when language is css and previewCode is provided.'
 );
 
+const i18nSource = await readFile(
+	new URL('../src/lib/utils/i18n.svelte.ts', import.meta.url),
+	'utf8'
+);
+
+assert(
+	codeRunner.includes('externalResults?: boolean') &&
+		codeRunner.includes('onPreviewChange?: (preview: CodeRunnerPreviewState) => void') &&
+		codeRunner.includes('!resultsPanelVisible || isFocusMode || externalResults') &&
+		codeRunner.includes('class:hidden={!resultsPanelVisible || externalResults}') &&
+		portugolRunner.includes('{externalResults}') &&
+		portugolRunner.includes('{onPreviewChange}') &&
+		!i18nSource.includes('Ocultar resultados') &&
+		!i18nSource.includes('Hide results') &&
+		i18nSource.includes("hideResults: 'Ocultar'") &&
+		i18nSource.includes("hideResults: 'Hide'"),
+	'CodeRunner and PortugolRunner must support externalResults/onPreviewChange and use concise hideResults labels.'
+);
+
 console.log('Component default tests passed.');

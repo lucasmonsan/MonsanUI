@@ -125,7 +125,7 @@ class I18n {
 			portugolRunner: {
 				consoleTitle: 'Console',
 				variablesTitle: 'Variáveis',
-				hideResults: 'Ocultar resultados',
+				hideResults: 'Ocultar',
 				showResults: 'Ver resultados',
 				hide: 'Ocultar',
 				floatConsole: 'Flutuar',
@@ -371,7 +371,7 @@ class I18n {
 			portugolRunner: {
 				consoleTitle: 'Console',
 				variablesTitle: 'Variables',
-				hideResults: 'Hide results',
+				hideResults: 'Hide',
 				showResults: 'Show results',
 				hide: 'Hide',
 				floatConsole: 'Float',
@@ -618,7 +618,7 @@ class I18n {
 			portugolRunner: {
 				consoleTitle: 'Consola',
 				variablesTitle: 'Variables',
-				hideResults: 'Ocultar resultados',
+				hideResults: 'Ocultar',
 				showResults: 'Ver resultados',
 				hide: 'Ocultar',
 				floatConsole: 'Flotar',
