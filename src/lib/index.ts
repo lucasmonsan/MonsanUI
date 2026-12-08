@@ -205,6 +205,7 @@ export * from './types.js';
 export { slideFade } from './utils/transitions.js';
 export { autoResizeAction } from './utils/actions.js';
 export { i18n } from './utils/i18n.svelte.js';
+export { buildHtmlPreview } from './utils/htmlPreview.js';
 
 // Portugol Compiler & Interpreter
 export * from './utils/portugol/interpreter.js';

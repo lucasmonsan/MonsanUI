@@ -10,7 +10,9 @@ inicio
 fimalgoritmo`),
 		historyKey,
 		disabled = false,
+		externalResults = false,
 		onOutputsChange,
+		onPreviewChange,
 		onSuccess,
 		onFailure,
 		onsave,
@@ -29,7 +31,9 @@ fimalgoritmo`),
 	{historyKey}
 	language="portugol"
 	{disabled}
+	{externalResults}
 	{onOutputsChange}
+	{onPreviewChange}
 	{onSuccess}
 	{onFailure}
 	{onsave}

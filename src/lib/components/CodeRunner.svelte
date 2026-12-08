@@ -36,13 +36,21 @@
 	import { JavaScriptRunnerSession } from '../utils/javascript/runner.js';
 	import { buildHtmlPreview } from '../utils/htmlPreview.js';
 
+	export interface CodeRunnerPreviewState {
+		html: string;
+		visible: boolean;
+		hasHtmlPreview: boolean;
+	}
+
 	export interface CodeRunnerProps {
 		code?: string;
 		historyKey?: string;
 		previewCode?: string;
 		language?: 'portugol' | 'javascript' | 'html' | 'css';
 		disabled?: boolean;
+		externalResults?: boolean;
 		onOutputsChange?: (outputs: string[]) => void;
+		onPreviewChange?: (preview: CodeRunnerPreviewState) => void;
 		onSuccess?: () => void;
 		onFailure?: (error: string) => void;
 		onsave?: (isShortcut?: boolean) => void;
@@ -68,7 +76,9 @@ fimalgoritmo`
 		previewCode,
 		language = 'portugol',
 		disabled = false,
+		externalResults = false,
 		onOutputsChange,
+		onPreviewChange,
 		onSuccess,
 		onFailure,
 		onsave,
@@ -489,7 +499,7 @@ fimalgoritmo`
 		language === 'html' || (language === 'css' && previewCode !== undefined)
 	);
 	let resultsPanelVisible = $derived(resultsVisible && (isRunning || hasRun || hasHtmlPreview));
-	let sidebarHidden = $derived(!resultsPanelVisible || isFocusMode);
+	let sidebarHidden = $derived(!resultsPanelVisible || isFocusMode || externalResults);
 	let sidebarRows = $derived(
 		language === 'javascript' || hasHtmlPreview
 			? '100% 0px 0px'
@@ -536,6 +546,14 @@ fimalgoritmo`
 		return () => {
 			window.removeEventListener('message', handleMessage);
 		};
+	});
+
+	$effect(() => {
+		onPreviewChange?.({
+			html: htmlPreviewCode,
+			visible: resultsPanelVisible,
+			hasHtmlPreview
+		});
 	});
 
 	let htmlDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1302,7 +1320,7 @@ fimalgoritmo`
 				<!-- Terminal de I/O e inspetor de variáveis -->
 				<div
 					class="sidebar-col"
-					class:hidden={!resultsPanelVisible}
+					class:hidden={!resultsPanelVisible || externalResults}
 					class:focus-floating={isFocusMode}
 					style="grid-template-rows: {sidebarRows}"
 					style:--floating-width={isFocusMode ? `${floatingWidth}px` : undefined}
